@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="vendor/tailwindcss-3.4.17.js"></script>
+    <link href="vendor/external_1.css" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        .option-btn { transition: all 0.2s ease; }
+    </style>
+  </head>
+  <body class="min-h-screen flex items-center justify-center p-4">
+
+    <div id="quiz-container" class="max-w-2xl w-full bg-white rounded-2xl shadow-xl p-6 md:p-8">
+        <div id="header">
+            <h1 class="text-2xl font-bold text-slate-800">P5 EL Diagnostic</h1>
+            <p class="text-slate-500">SVA & Tenses</p>
+            <div class="w-full bg-slate-100 h-2 rounded-full mt-4">
+                <div id="progress-bar" class="bg-blue-600 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+        </div>
+
+        <div id="question-box" class="mt-6">
+            <p id="question-text" class="text-lg text-slate-700 font-medium mb-6 italic"></p>
+            <div id="options-container" class="space-y-3"></div>
+            
+            <div id="feedback-box" class="hidden mt-6 p-4 rounded-xl border">
+                <p id="feedback-status" class="font-bold mb-1"></p>
+                <p id="feedback-rationale" class="text-slate-600 text-sm italic"></p>
+                <button id="next-btn" class="mt-4 w-full bg-slate-800 text-white py-2 rounded-lg font-semibold hover:bg-slate-700">Next Question</button>
+            </div>
+        </div>
+
+        <!-- Loading State -->
+        <div id="loading-box" class="text-center py-10">
+            <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600 mx-auto"></div>
+            <p class="mt-4 text-slate-500">Loading Quiz Questions...</p>
+        </div>
+
+        <div id="results-box" class="hidden text-center">
+            <div class="text-6xl mb-4">🎉</div>
+            <h2 class="text-3xl font-bold text-slate-800 mb-2">Complete!</h2>
+            <p class="text-slate-600 mb-6">Your score: <span id="final-score" class="font-bold text-blue-600"></span>/10</p>
+            <button onclick="window.top.location.reload()" class="bg-blue-600 text-white px-8 py-3 rounded-full font-bold shadow-lg">Try Again</button>
+        </div>
+    </div>
+
+    <script>
+      let quizData = [];
+      let currentQuestion = 0;
+      let score = 0;
+      let answered = false;
+
+      window.onload = () => {
+        if (typeof google !== 'undefined' && google.script && google.script.run) {
+          google.script.run
+            .withSuccessHandler((data) => {
+              document.getElementById('loading-box').classList.add('hidden');
+              quizData = data;
+              renderQuestion();
+            })
+            .withFailureHandler((err) => {
+               console.error("Failed to load quiz data:", err);
+               document.getElementById('loading-box').innerHTML = '<p class="text-red-500">Error loading questions. Please check your Code.gs file.</p>';
+            })
+            .getQuizData();
+        } else {
+          document.getElementById('loading-box').innerHTML = `
+            <div class="p-4 bg-yellow-50 text-yellow-800 rounded-lg text-sm">
+              Note: This quiz must be <b>deployed as a Web App</b> to function correctly.
+            </div>
+          `;
+        }
+      };
+
+      function renderQuestion() {
+        answered = false;
+        const data = quizData[currentQuestion];
+        if (!data) return;
+
+        document.getElementById('question-text').innerText = (currentQuestion + 1) + ". " + data.q;
+        document.getElementById('options-container').innerHTML = '';
+        document.getElementById('feedback-box').classList.add('hidden');
+        document.getElementById('progress-bar').style.width = ((currentQuestion / quizData.length) * 100) + '%';
+
+        data.options.forEach((opt, idx) => {
+          const btn = document.createElement('button');
+          btn.innerText = opt.text;
+          btn.className = "option-btn w-full text-left p-4 rounded-xl border-2 border-slate-100 hover:border-blue-400 font-medium text-slate-700 bg-white shadow-sm";
+          btn.onclick = () => selectAnswer(idx, btn);
+          document.getElementById('options-container').appendChild(btn);
+        });
+      }
+
+      function selectAnswer(index, btn) {
+        if (answered) return;
+        answered = true;
+        const correct = quizData[currentQuestion].options[index].correct;
+        const reason = quizData[currentQuestion].options[index].reason;
+
+        if (correct) {
+          score++;
+          btn.classList.replace('border-slate-100', 'border-green-500');
+          btn.classList.add('bg-green-50', 'text-green-700');
+          document.getElementById('feedback-status').innerText = "✅ Correct!";
+          document.getElementById('feedback-status').className = "font-bold text-green-600";
+          document.getElementById('feedback-box').classList.add('bg-green-50', 'border-green-100');
+        } else {
+          btn.classList.replace('border-slate-100', 'border-red-500');
+          btn.classList.add('bg-red-50', 'text-red-700');
+          document.getElementById('feedback-status').innerText = "❌ Incorrect";
+          document.getElementById('feedback-status').className = "font-bold text-red-600";
+          document.getElementById('feedback-box').classList.add('bg-red-50', 'border-red-100');
+          
+          // Show the correct answer
+          Array.from(document.getElementById('options-container').children).forEach((child, i) => {
+            if (quizData[currentQuestion].options[i].correct) {
+               child.classList.replace('border-slate-100', 'border-green-500');
+               child.classList.add('bg-green-50');
+            }
+          });
+        }
+
+        document.getElementById('feedback-rationale').innerText = reason;
+        document.getElementById('feedback-box').classList.remove('hidden');
+      }
+
+      document.getElementById('next-btn').onclick = () => {
+        currentQuestion++;
+        if (currentQuestion < quizData.length) {
+          renderQuestion();
+        } else {
+          document.getElementById('question-box').classList.add('hidden');
+          document.getElementById('header').classList.add('hidden');
+          document.getElementById('results-box').classList.remove('hidden');
+          document.getElementById('final-score').innerText = score;
+        }
+      };
+    </script>
+  </body>
+</html>
